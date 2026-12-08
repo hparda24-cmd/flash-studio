@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111"><title>FLASH STUDIO 02</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--line:#343434;--muted:#aaa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f5f5;font:15px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
+header{padding:20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.logo{font-weight:800;letter-spacing:.18em}.sub{font-size:11px;color:var(--muted)}
+main{max-width:1100px;margin:auto;padding:18px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:18px}
+.preview,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}.panel{padding:18px}
+.bar{padding:12px 15px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+.stage{background:#080808;min-height:280px;aspect-ratio:4/5;display:grid;place-items:center}.stage img{max-width:100%;max-height:72vh;object-fit:contain;display:none}
+.empty{text-align:center;color:#999;padding:25px}.empty b{display:block;color:#fff;margin-bottom:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;padding:13px;border-top:1px solid var(--line)}
+button,.filelabel{background:#292929;color:#fff;border:1px solid #555;border-radius:10px;padding:10px 13px;font:inherit;cursor:pointer}
+.primary{background:#eee!important;color:#111!important;border-color:#eee!important;font-weight:700}button:disabled{opacity:.4}
+input[type=file]{display:none}h2{font-size:13px;letter-spacing:.1em;margin:0 0 12px}.section{padding:14px 0;border-top:1px solid var(--line)}.section:first-child{border-top:0;padding-top:0}
+.presets{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.preset{text-align:left}.preset strong{display:block;font-size:13px}.preset small{font-size:11px;color:var(--muted)}.preset.active{border-color:#fff;background:#3b3835}
+.control{margin:13px 0}.top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}.top span{color:var(--muted);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#eee}
+.note,.status{font-size:11px;color:var(--muted);line-height:1.6}.status{color:#d8cfc5;min-height:20px;margin-top:8px}
+footer{max-width:1100px;margin:auto;padding:0 18px 24px;color:#888;font-size:11px}
+@media(max-width:780px){main{grid-template-columns:1fr;padding:12px}header{padding:16px}.panel{padding:15px}}
+</style></head><body>
+<header><div><div class="logo">FLASH STUDIO</div><div class="sub">LOCAL RELIGHTING / VERSION 02</div></div><div class="sub">BETA 02</div></header>
+<main>
+<section class="preview"><div class="bar"><span>PREVIEW</span><span id="info">画像未選択</span></div>
+<div class="stage"><div class="empty" id="empty"><b>写真を読み込んでください</b>JPEG・PNG対応 / 写真は端末内で処理</div><img id="view" alt="加工プレビュー"></div>
+<div class="actions"><label class="filelabel" for="file">写真を選ぶ</label><input id="file" type="file" accept="image/jpeg,image/png"><button id="before" disabled>加工前</button><button id="reset" disabled>リセット</button><button class="primary" id="save" disabled>JPEG保存</button></div></section>
+<aside class="panel">
+<div class="section"><h2>01 / FLASH PRESETS</h2><div class="presets">
+<button class="preset active" data-p="meitu"><strong>FLASH POP</strong><small>人物を明るく・背景を落とす</small></button>
+<button class="preset" data-p="hard"><strong>HARD FLASH</strong><small>強い直射フラッシュ</small></button>
+<button class="preset" data-p="soft"><strong>SOFT FLASH</strong><small>柔らかい光と自然な肌</small></button>
+<button class="preset" data-p="night"><strong>NIGHT</strong><small>暗い背景・人物くっきり</small></button></div></div>
+<div class="section"><h2>02 / SUBJECT & BACKGROUND</h2>
+<div class="control"><div class="top"><label for="subject">人物の明るさ</label><span id="subjectV"></span></div><input id="subject" type="range" min="0" max="65" value="30"></div>
+<div class="control"><div class="top"><label for="bg">背景の暗さ</label><span id="bgV"></span></div><input id="bg" type="range" min="0" max="65" value="28"></div>
+<div class="control"><div class="top"><label for="glow">フラッシュ光の強さ</label><span id="glowV"></span></div><input id="glow" type="range" min="0" max="80" value="38"></div>
+<div class="control"><div class="top"><label for="spread">光の広がり</label><span id="spreadV"></span></div><input id="spread" type="range" min="15" max="90" value="55"></div>
+<div class="control"><div class="top"><label for="contrast">コントラスト</label><span id="contrastV"></span></div><input id="contrast" type="range" min="-15" max="35" value="12"></div>
+<div class="control"><div class="top"><label for="warm">色温度</label><span id="warmV"></span></div><input id="warm" type="range" min="-20" max="20" value="0"></div>
+</div>
+<div class="section"><h2>03 / EDGE & TEXTURE</h2>
+<div class="control"><div class="top"><label for="feather">境界のなじませ</label><span id="featherV"></span></div><input id="feather" type="range" min="2" max="35" value="18"></div>
+<div class="control"><div class="top"><label for="texture">髪・肌の質感</label><span id="textureV"></span></div><input id="texture" type="range" min="0" max="25" value="7"></div>
+<label class="note"><input type="checkbox" id="seg" checked> 人物と背景を分けて処理する</label>
+<div class="status" id="status">写真を選択してください。</div>
+<p class="note">顔の形・目鼻口・輪郭は変更しません。フラッシュ光は画像上に光量を加える処理です。人物分離モデルは初回にCDNから読み込みますが、写真は外部送信しません。</p>
+</div></aside></main>
+<footer>写真データはブラウザ内で処理します。人物分離の精度は画像条件により変わります。</footer>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+const $=id=>document.getElementById(id), keys=['subject','bg','glow','spread','contrast','warm','feather','texture'];
+const sets={meitu:{subject:30,bg:28,glow:38,spread:55,contrast:12,warm:0,feather:18,texture:7},hard:{subject:42,bg:38,glow:58,spread:42,contrast:22,warm:-2,feather:20,texture:10},soft:{subject:23,bg:15,glow:28,spread:75,contrast:5,warm:3,feather:25,texture:4},night:{subject:38,bg:52,glow:42,spread:48,contrast:18,warm:-1,feather:22,texture:9}};
+let img=null,mask=null,segmenter=null,showOriginal=false,renderJob=0;
+const out=document.createElement('canvas'),octx=out.getContext('2d',{willReadFrequently:true});
+const maskRaw=document.createElement('canvas'),maskSoft=document.createElement('canvas');
+function vals(){return Object.fromEntries(keys.map(k=>[k,+$(k).value]));}
+function labels(){keys.forEach(k=>$(k+'V').textContent=$(k).value);}
+function status(s){$('status').textContent=s;}
+function preset(k){Object.entries(sets[k]).forEach(([a,b])=>$(a).value=b);document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('active',x.dataset.p===k));labels();draw();}
+function load(file){if(!file||!['image/jpeg','image/png'].includes(file.type)){status('JPEGまたはPNGを選んでください。');return;}const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{img=im;out.width=im.naturalWidth;out.height=im.naturalHeight;maskRaw.width=maskSoft.width=out.width;maskRaw.height=maskSoft.height=out.height;$('view').src=u;$('view').style.display='block';$('empty').style.display='none';$('info').textContent=out.width+' × '+out.height;$('before').disabled=$('reset').disabled=$('save').disabled=false;showOriginal=false;analyse();draw();};im.onerror=()=>status('画像を読み込めませんでした。');im.src=u;}
+async function analyse(){mask=null;if(!$('seg').checked||!window.SelfieSegmentation){status('全体フラッシュモードで処理します。');return;}try{if(!segmenter){segmenter=new SelfieSegmentation({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${f}`});segmenter.setOptions({modelSelection:1});segmenter.onResults(r=>{const c=maskRaw.getContext('2d');c.clearRect(0,0,out.width,out.height);c.drawImage(r.segmentationMask,0,0,out.width,out.height);mask=true;status('人物分離完了。境界をなじませて加工しています。');draw();});}status('人物領域を解析中…');await segmenter.send({image:img});}catch(e){mask=null;status('人物分離を利用できないため、全体処理に切り替えました。');draw();}}
+function smoothMask(radius){const c=maskSoft.getContext('2d');c.clearRect(0,0,out.width,out.height);c.filter=`blur(${radius}px)`;c.drawImage(maskRaw,0,0);c.filter='none';return c.getImageData(0,0,out.width,out.height).data;}
+function draw(){if(!img)return;const token=++renderJob;requestAnimationFrame(()=>{if(token!==renderJob)return;const w=out.width,h=out.height,v=vals();octx.clearRect(0,0,w,h);octx.drawImage(img,0,0,w,h);if(showOriginal){$('view').src=img.src;return;}
+let pix=octx.getImageData(0,0,w,h),d=pix.data,m=null;if(mask&&$('seg').checked)m=smoothMask(Math.max(1,v.feather*w/1536));
+const cx=w*.52,cy=h*.30,rx=w*v.spread/100,ry=h*v.spread/115;
+for(let y=0;y<h;y++){for(let x=0;x<w;x++){const i=(y*w+x),p=i*4,person=m?m[p]/255:1;
+const dx=(x-cx)/Math.max(1,rx),dy=(y-cy)/Math.max(1,ry),rad=Math.exp(-2.2*(dx*dx+dy*dy));
+const localGlow=(v.glow/100)*rad*person;
+const gain=(v.subject*person-v.bg*(1-person))+localGlow*48;
+const con=1+v.contrast/100;
+for(let c=0;c<3;c++){let z=(d[p+c]-128)*con+128+gain+(c===0?v.warm*.35:c===2?-v.warm*.35:0);z+=localGlow*(c===0?12: c===1?9:4);d[p+c]=Math.max(0,Math.min(255,z));}
+}}
+octx.putImageData(pix,0,0);
+// A broad, low-opacity frontal light bloom, clipped by a feathered subject mask when available.
+if(v.glow>0){const bloom=octx.createRadialGradient(cx,cy,Math.min(w,h)*.025,cx,cy,Math.max(rx,ry));bloom.addColorStop(0,`rgba(255,248,238,${v.glow/500})`);bloom.addColorStop(.55,`rgba(255,245,235,${v.glow/1500})`);bloom.addColorStop(1,'rgba(255,245,235,0)');octx.save();if(m){const clip=document.createElement('canvas');clip.width=w;clip.height=h;const cc=clip.getContext('2d');cc.putImageData(new ImageData(new Uint8ClampedArray(m),w,h),0,0);octx.globalCompositeOperation='screen';octx.globalAlpha=.6;octx.drawImage(clip,0,0);octx.globalCompositeOperation='screen';}octx.fillStyle=bloom;octx.globalCompositeOperation='screen';octx.fillRect(0,0,w,h);octx.restore();}
+$('view').src=out.toDataURL('image/jpeg',.94);
+});}
+keys.forEach(k=>$(k).addEventListener('input',()=>{labels();draw();}));
+document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>preset(b.dataset.p)));
+$('file').addEventListener('change',e=>load(e.target.files[0]));
+$('seg').addEventListener('change',()=>{if(img)analyse();});
+$('before').addEventListener('click',()=>{if(!img)return;showOriginal=!showOriginal;$('before').textContent=showOriginal?'加工後':'加工前';if(showOriginal)$('view').src=img.src;else draw();});
+$('reset').addEventListener('click',()=>{showOriginal=false;$('before').textContent='加工前';preset('meitu');});
+$('save').addEventListener('click',()=>{if(!img)return;showOriginal=false;draw();setTimeout(()=>out.toBlob(b=>{if(!b)return;const a=document.createElement('a'),u=URL.createObjectURL(b);a.href=u;a.download='flash-studio-v02.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(u),1200);},'image/jpeg',.96),250);});
+preset('meitu');
+</script></body></html>
