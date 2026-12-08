@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111">
-<title>FLASH STUDIO 05</title>
+<title>FLASH STUDIO 06</title>
 <style>
 :root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--line:#343434;--muted:#aaa}*{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:#f5f5f5;font:15px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
@@ -17,7 +17,7 @@ button.primary{background:#f2eee8;color:#111;border-color:#f2eee8;font-weight:75
 footer{max-width:900px;margin:auto;padding:0 16px 25px;color:#888;font-size:11px}@media(min-width:760px){main{grid-template-columns:1.2fr .8fr;align-items:start}.info{position:sticky;top:12px}}
 </style></head>
 <body>
-<header><div class="logo">FLASH STUDIO</div><div class="sub">ONE TAP DIRECT FLASH / VERSION 05</div></header>
+<header><div class="logo">FLASH STUDIO</div><div class="sub">NEUTRAL GLOSS FLASH / VERSION 06</div></header>
 <main>
 <section class="panel">
 <div class="head"><span>PREVIEW</span><span id="dims">画像未選択</span></div>
@@ -25,9 +25,9 @@ footer{max-width:900px;margin:auto;padding:0 16px 25px;color:#888;font-size:11px
 <div class="actions"><label class="file-label" for="file">写真を選ぶ</label><input id="file" type="file" accept="image/jpeg,image/png"><button id="compare" disabled>加工前を見る</button><button id="reset" disabled>リセット</button><button class="primary" id="flash" disabled>フラッシュ加工</button><button id="save" disabled>JPEG保存</button></div>
 <div class="status" id="status">写真を選択してください。</div>
 </section>
-<aside class="panel info"><h2>ONE TAP DIRECT FLASH</h2><p>直射フラッシュを意識した強めの明暗差、局所的な光、ハイライトのにじみを加える試作機能です。人物の切り抜き・輪郭マスクは使用しません。</p><div style="height:14px"></div><h2>顔の形は変更しません</h2><p>顔の再生成、目・鼻・口・輪郭の変形、美肌フィルターは行いません。元画像の画素に対する光・トーン処理のみです。</p><div style="height:14px"></div><h2>プライバシー</h2><p>写真のアップロードや外部AI送信は行いません。画像処理はブラウザ内で完結します。</p></aside>
+<aside class="panel info"><h2>NEUTRAL GLOSS FLASH</h2><p>暖色フィルターを避け、白色系のフラッシュと局所コントラスト、細かなハイライトを加える試作機能です。人物の切り抜き・輪郭マスクは使用しません。</p><div style="height:14px"></div><h2>顔の形は変更しません</h2><p>顔の再生成、目・鼻・口・輪郭の変形、美肌フィルターは行いません。元画像の画素に対する光・トーン処理のみです。</p><div style="height:14px"></div><h2>プライバシー</h2><p>写真のアップロードや外部AI送信は行いません。画像処理はブラウザ内で完結します。</p></aside>
 </main>
-<footer>VERSION 05：人物切り抜きを使わず、画像全体に滑らかな光の減衰を適用します。写真の構図や光源位置によって効果の出方は異なります。</footer>
+<footer>VERSION 06：色温度をニュートラル寄りに補正し、局所的な明暗差から控えめな光沢を作ります。人物の切り抜きは行いません。</footer>
 <script>
 const $=id=>document.getElementById(id),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 let img=null,originalURL=null,processedURL=null,showingOriginal=false;
@@ -41,42 +41,54 @@ $('file').addEventListener('change',e=>{
  im.onerror=()=>status('画像を読み込めませんでした。');im.src=u;
 });
 function applyFlash(){
- if(!img)return;$('flash').disabled=true;status('直射フラッシュの光と陰影を計算しています…');
+ if(!img)return;$('flash').disabled=true;status('ニュートラルな光と質感を計算しています…');
  setTimeout(()=>{
   const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
-  const frame=ctx.getImageData(0,0,w,h),d=frame.data;
-  // Wide, smooth frontal flash falloff: deliberately no person segmentation or cut-out.
-  const cx=w*.50,cy=h*.40,rx=w*.66,ry=h*.70;
+  const src=ctx.getImageData(0,0,w,h),d=src.data;
+  // Neutral, frontal flash falloff. No subject mask and no edge matte.
+  const cx=w*.50,cy=h*.41,rx=w*.68,ry=h*.72;
   for(let y=0;y<h;y++){
    const ny=(y-cy)/ry;
    for(let x=0;x<w;x++){
-    const i=(y*w+x)*4,nx=(x-cx)/rx,r2=nx*nx+ny*ny;
-    const field=Math.exp(-1.85*r2);
+    const i=(y*w+x)*4,nx=(x-cx)/rx,field=Math.exp(-1.65*(nx*nx+ny*ny));
     const lum=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];
-    const shadow=Math.max(0,Math.min(1,(145-lum)/145));
+    const shadow=Math.max(0,Math.min(1,(142-lum)/142));
     const mid=Math.max(0,1-Math.abs(lum-125)/125);
-    const highlight=Math.max(0,Math.min(1,(lum-150)/105));
-    // Lower ambient exposure, then add a stronger frontal flash concentrated near the center.
-    const exposure=-17 + field*(43 + 13*shadow + 7*mid + 5*highlight);
-    for(let c=0;c<3;c++){
-     let v=(d[i+c]-112)*1.23+112+exposure;
-     if(v>190)v=190+(v-190)*.78;
-     if(v>238)v=238+(v-238)*.45;
-     d[i+c]=Math.max(0,Math.min(255,v));
-    }
+    const hi=Math.max(0,Math.min(1,(lum-145)/110));
+    const lift=-10+field*(38+10*shadow+5*mid+3*hi);
+    let r=(d[i]-112)*1.19+112+lift;
+    let g=(d[i+1]-112)*1.19+112+lift;
+    let b=(d[i+2]-112)*1.19+112+lift;
+    // Gentle neutralization: reduce red cast and lift blue very slightly, without a strong cool filter.
+    r*=.992;g*=1.002;b*=1.012;
+    const vals=[r,g,b];
+    for(let c=0;c<3;c++){let v=vals[c];if(v>188)v=188+(v-188)*.76;if(v>238)v=238+(v-238)*.5;d[i+c]=Math.max(0,Math.min(255,v))}
    }
   }
-  ctx.putImageData(frame,0,0);
-  // Create restrained glow only from already-bright pixels; this adds highlight bloom, not a face filter.
-  const glow=document.createElement('canvas');glow.width=w;glow.height=h;
-  const gctx=glow.getContext('2d',{willReadFrequently:true});
-  const gd=ctx.getImageData(0,0,w,h),px=gd.data;
-  for(let i=0;i<px.length;i+=4){
-   const l=.2126*px[i]+.7152*px[i+1]+.0722*px[i+2],a=Math.max(0,Math.min(0.24,(l-190)/260));
-   px[i]=Math.min(255,px[i]*a);px[i+1]=Math.min(255,px[i+1]*a);px[i+2]=Math.min(255,px[i+2]*a);px[i+3]=Math.round(255*a);
+  ctx.putImageData(src,0,0);
+  // Fine-detail gloss: extract positive local luminance detail and add a restrained neutral specular lift.
+  // This enhances existing hair/skin texture; it does not paint a subject outline.
+  const blur=document.createElement('canvas');blur.width=w;blur.height=h;
+  const bctx=blur.getContext('2d',{willReadFrequently:true});
+  bctx.save();bctx.filter='blur('+Math.max(1.2,Math.min(w,h)*.0012)+'px)';bctx.drawImage(canvas,0,0);bctx.restore();
+  const base=ctx.getImageData(0,0,w,h),soft=bctx.getImageData(0,0,w,h),a=base.data,s=soft.data;
+  for(let i=0;i<a.length;i+=4){
+   const l=.2126*a[i]+.7152*a[i+1]+.0722*a[i+2];
+   const bl=.2126*s[i]+.7152*s[i+1]+.0722*s[i+2];
+   const detail=Math.max(0,l-bl-1.8);
+   const tonal=Math.max(0,Math.min(1,(l-42)/65))*Math.max(0,Math.min(1,(235-l)/90));
+   const gloss=Math.min(13,detail*1.55)*tonal;
+   if(gloss>0){a[i]=Math.min(255,a[i]+gloss);a[i+1]=Math.min(255,a[i+1]+gloss);a[i+2]=Math.min(255,a[i+2]+gloss)}
   }
-  gctx.putImageData(gd,0,0);
-  ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.38;ctx.filter='blur('+Math.max(5,Math.round(Math.min(w,h)*.009))+'px)';ctx.drawImage(glow,0,0);ctx.restore();
+  ctx.putImageData(base,0,0);
+  // Soft white bloom only around existing bright highlights.
+  const glow=document.createElement('canvas');glow.width=w;glow.height=h;
+  const gctx=glow.getContext('2d',{willReadFrequently:true}),gd=ctx.getImageData(0,0,w,h),p=gd.data;
+  for(let i=0;i<p.length;i+=4){
+   const l=.2126*p[i]+.7152*p[i+1]+.0722*p[i+2],alpha=Math.max(0,Math.min(.20,(l-188)/220));
+   p[i]=Math.min(255,p[i]*alpha);p[i+1]=Math.min(255,p[i+1]*alpha);p[i+2]=Math.min(255,p[i+2]*alpha);p[i+3]=Math.round(255*alpha);
+  }
+  gctx.putImageData(gd,0,0);ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.30;ctx.filter='blur('+Math.max(3,Math.round(Math.min(w,h)*.006))+'px)';ctx.drawImage(glow,0,0);ctx.restore();
   canvas.toBlob(blob=>{
    if(!blob){status('画像を書き出せませんでした。');$('flash').disabled=false;return}
    if(processedURL)URL.revokeObjectURL(processedURL);processedURL=URL.createObjectURL(blob);show(processedURL);showingOriginal=false;
