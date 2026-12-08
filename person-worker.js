@@ -1,4 +1,4 @@
-// Local person/background segmentation. Image pixels never leave this browser.
+// Local person/background segmentation with a feathered edge. Photo pixels stay on-device.
 import { pipeline, env, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 env.allowLocalModels = false;
 const MODEL = 'Xenova/segformer-b0-finetuned-ade-512-512';
@@ -9,6 +9,26 @@ async function load() {
   };
   segmenter = await pipeline('image-segmentation', MODEL, {device:'wasm',dtype:'q8',progress_callback:progress});
   postMessage({type:'ready'});
+}
+function featherMask(input, width, height) {
+  const n=input.length, src=new Float32Array(n);
+  let max=0;
+  for(let i=0;i<n;i++) if(input[i]>max) max=input[i];
+  const scale=max<=1.5?255:1;
+  for(let i=0;i<n;i++) src[i]=Math.max(0,Math.min(255,input[i]*scale));
+  // Two inexpensive box-blur passes soften the matte edge without shrinking the subject.
+  const radius=4, tmp=new Float32Array(n), out=new Uint8Array(n);
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++){
+    let sum=0,count=0;
+    for(let k=-radius;k<=radius;k++){const xx=x+k;if(xx>=0&&xx<width){sum+=src[y*width+xx];count++;}}
+    tmp[y*width+x]=sum/count;
+  }
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++){
+    let sum=0,count=0;
+    for(let k=-radius;k<=radius;k++){const yy=y+k;if(yy>=0&&yy<height){sum+=tmp[yy*width+x];count++;}}
+    out[y*width+x]=Math.round(sum/count);
+  }
+  return out;
 }
 self.onmessage = async e => {
   const m=e.data;
@@ -22,8 +42,7 @@ self.onmessage = async e => {
       const person=result.find(x=>String(x.label).toLowerCase()==='person');
       if(!person) throw new Error('人物を検出できませんでした');
       const mask=person.mask;
-      const data=new Uint8Array(mask.data.length);
-      for(let i=0;i<data.length;i++) data[i]=Math.max(0,Math.min(255,Math.round(mask.data[i])));
+      const data=featherMask(mask.data,mask.width,mask.height);
       postMessage({type:'mask',id:m.id,width:mask.width,height:mask.height,data},[data.buffer]);
     }
   } catch(err){postMessage({type:'error',id:m.id,message:String(err?.message||err)});}
