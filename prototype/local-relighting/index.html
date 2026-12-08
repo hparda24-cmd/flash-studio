@@ -60,14 +60,14 @@ void main(){
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float key=exp(-d*d*3.15);
  float y=lum(base);
- float exposure=flashStrength*(.035+.30*key)*(1.0-.48*y);
+ float exposure=flashStrength*(.06+.78*key)*(1.0-.32*y);
  vec3 lit=base*(1.0+exposure);
  // Keep dark tones grounded and preserve the original skin texture.
  float ly=lum(lit);
  lit=mix(vec3(ly)+(lit-vec3(ly))*1.045,lit,.72);
  // A restrained highlight-only sheen; no full-frame white haze.
  float hi=smoothstep(.62,.92,y);
- float sheen=glossStrength*.035*hi*key;
+ float sheen=glossStrength*.055*hi*key;
  lit+=base*sheen;
  // Smooth vignette, not a person cutout: no contour edge can appear.
  float edge= smoothstep(.20,.95,d);
