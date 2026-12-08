@@ -56,28 +56,24 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
- // Broad, soft frontal light: no subject cutout or segmentation boundary.
+ // Directional soft flash: brighten existing pixels rather than mixing white over them.
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float key=exp(-d*d*3.15);
- float strength=flashStrength;
- vec3 lifted=base+(vec3(1.0)-base)*(strength*(.035+.22*key));
- // Recover a little midtone presence while retaining highlight detail.
- float y=lum(lifted);
- lifted=mix(lifted,vec3(y)+(lifted-vec3(y))*1.045,.28);
- // Small-radius highlight bloom creates a photographic sheen, not a painted outline.
- float h0=max(lum(texture(photo,uv).rgb)-.60,0.0);
- float h1=max(lum(texture(photo,uv+vec2(texel.x*2.0,0.0)).rgb)-.60,0.0);
- float h2=max(lum(texture(photo,uv-vec2(texel.x*2.0,0.0)).rgb)-.60,0.0);
- float h3=max(lum(texture(photo,uv+vec2(0.0,texel.y*2.0)).rgb)-.60,0.0);
- float h4=max(lum(texture(photo,uv-vec2(0.0,texel.y*2.0)).rgb)-.60,0.0);
- float bloom=(h0*.40+(h1+h2+h3+h4)*.15);
- float sheen=glossStrength*(.035*key+bloom*.12);
- lifted+=vec3(sheen);
- // Gentle center-weighted falloff darkens the frame edges continuously.
- float falloff=smoothstep(.18,.88,d);
- float shade=1.0-backgroundStrength*.27*falloff;
- lifted*=shade;
- outColor=vec4(clamp(lifted,0.0,1.0),1.0);
+ float y=lum(base);
+ float exposure=flashStrength*(.035+.30*key)*(1.0-.48*y);
+ vec3 lit=base*(1.0+exposure);
+ // Keep dark tones grounded and preserve the original skin texture.
+ float ly=lum(lit);
+ lit=mix(vec3(ly)+(lit-vec3(ly))*1.045,lit,.72);
+ // A restrained highlight-only sheen; no full-frame white haze.
+ float hi=smoothstep(.62,.92,y);
+ float sheen=glossStrength*.035*hi*key;
+ lit+=base*sheen;
+ // Smooth vignette, not a person cutout: no contour edge can appear.
+ float edge= smoothstep(.20,.95,d);
+ float vignette=1.0-backgroundStrength*.22*edge;
+ lit*=vignette;
+ outColor=vec4(clamp(lit,0.0,1.0),1.0);
 }`;
 function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 function initGL(){if(!gl)return;program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);texImage=gl.createTexture();texDepth=gl.createTexture();texPerson=gl.createTexture();[0,1,2].forEach(i=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,i===0?texImage:(i===1?texDepth:texPerson));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)});gl.uniform1i(gl.getUniformLocation(program,'photo'),0);gl.uniform1i(gl.getUniformLocation(program,'depthMap'),1);gl.uniform1i(gl.getUniformLocation(program,'personMask'),2)}
