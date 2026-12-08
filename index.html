@@ -1,13 +1,11 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111">
-<title>FLASH STUDIO 04</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111">
+<title>FLASH STUDIO 05</title>
 <style>
-:root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--line:#343434;--muted:#aaa}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f5f5;font:15px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
+:root{color-scheme:dark;--bg:#101010;--panel:#1b1b1b;--line:#343434;--muted:#aaa}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f5f5f5;font:15px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
 header{padding:20px;border-bottom:1px solid var(--line)}.logo{font-weight:800;letter-spacing:.2em;font-size:19px}.sub{color:var(--muted);font-size:11px;letter-spacing:.12em}
 main{max-width:900px;margin:auto;padding:16px;display:grid;gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .head{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
@@ -16,12 +14,10 @@ main{max-width:900px;margin:auto;padding:16px;display:grid;gap:14px}.panel{backg
 .actions{padding:14px;display:flex;gap:9px;flex-wrap:wrap}button,.file-label{border:1px solid #555;background:#292929;color:#fff;border-radius:11px;padding:12px 16px;font:inherit;cursor:pointer}
 button.primary{background:#f2eee8;color:#111;border-color:#f2eee8;font-weight:750;flex:1}button:disabled{opacity:.4;cursor:not-allowed}input[type=file]{display:none}
 .info{padding:16px}.info h2{font-size:14px;margin:0 0 8px}.info p{font-size:12px;color:var(--muted);margin:0}.status{font-size:12px;color:#d7cdbf;padding:0 16px 14px;min-height:34px}
-footer{max-width:900px;margin:auto;padding:0 16px 25px;color:#888;font-size:11px}
-@media(min-width:760px){main{grid-template-columns:1.2fr .8fr;align-items:start}.info{position:sticky;top:12px}}
-</style>
-</head>
+footer{max-width:900px;margin:auto;padding:0 16px 25px;color:#888;font-size:11px}@media(min-width:760px){main{grid-template-columns:1.2fr .8fr;align-items:start}.info{position:sticky;top:12px}}
+</style></head>
 <body>
-<header><div class="logo">FLASH STUDIO</div><div class="sub">ONE TAP FLASH / VERSION 04</div></header>
+<header><div class="logo">FLASH STUDIO</div><div class="sub">ONE TAP DIRECT FLASH / VERSION 05</div></header>
 <main>
 <section class="panel">
 <div class="head"><span>PREVIEW</span><span id="dims">画像未選択</span></div>
@@ -29,9 +25,9 @@ footer{max-width:900px;margin:auto;padding:0 16px 25px;color:#888;font-size:11px
 <div class="actions"><label class="file-label" for="file">写真を選ぶ</label><input id="file" type="file" accept="image/jpeg,image/png"><button id="compare" disabled>加工前を見る</button><button id="reset" disabled>リセット</button><button class="primary" id="flash" disabled>フラッシュ加工</button><button id="save" disabled>JPEG保存</button></div>
 <div class="status" id="status">写真を選択してください。</div>
 </section>
-<aside class="panel info"><h2>ONE TAP FLASH</h2><p>ワンタップで直射フラッシュらしい明暗差・ハイライト・立体感を加える試作機能です。人物の切り抜きや輪郭マスクは使用しません。</p><div style="height:14px"></div><h2>顔の形は変更しません</h2><p>顔の再生成、目・鼻・口・輪郭の変形、美肌フィルターは行いません。画素ベースの光・トーン処理のみです。</p><div style="height:14px"></div><h2>プライバシー</h2><p>写真のアップロードや外部AI送信は行いません。画像処理はブラウザ内で完結します。</p></aside>
+<aside class="panel info"><h2>ONE TAP DIRECT FLASH</h2><p>直射フラッシュを意識した強めの明暗差、局所的な光、ハイライトのにじみを加える試作機能です。人物の切り抜き・輪郭マスクは使用しません。</p><div style="height:14px"></div><h2>顔の形は変更しません</h2><p>顔の再生成、目・鼻・口・輪郭の変形、美肌フィルターは行いません。元画像の画素に対する光・トーン処理のみです。</p><div style="height:14px"></div><h2>プライバシー</h2><p>写真のアップロードや外部AI送信は行いません。画像処理はブラウザ内で完結します。</p></aside>
 </main>
-<footer>※人物切り抜きを使わないため、切り抜き由来の白い縁取りは発生しない設計です。フラッシュ表現は試作段階で、写真ごとの光の位置・強さは今後調整します。</footer>
+<footer>VERSION 05：人物切り抜きを使わず、画像全体に滑らかな光の減衰を適用します。写真の構図や光源位置によって効果の出方は異なります。</footer>
 <script>
 const $=id=>document.getElementById(id),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 let img=null,originalURL=null,processedURL=null,showingOriginal=false;
@@ -45,26 +41,51 @@ $('file').addEventListener('change',e=>{
  im.onerror=()=>status('画像を読み込めませんでした。');im.src=u;
 });
 function applyFlash(){
- if(!img)return;$('flash').disabled=true;status('フラッシュ光を計算しています…');
+ if(!img)return;$('flash').disabled=true;status('直射フラッシュの光と陰影を計算しています…');
  setTimeout(()=>{
   const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
-  const frame=ctx.getImageData(0,0,w,h),d=frame.data,cx=w*.50,cy=h*.43,rx=w*.72,ry=h*.76,contrast=1.12;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-   const i=(y*w+x)*4,nx=(x-cx)/rx,ny=(y-cy)/ry,field=Math.exp(-1.55*(nx*nx+ny*ny));
-   const lum=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2],shadow=Math.max(0,(150-lum)/150),highlight=Math.max(0,(lum-155)/100);
-   const lift=-8+29*field*(.35+.65*shadow)+7*field*highlight;
-   for(let c=0;c<3;c++){let z=(d[i+c]-118)*contrast+118+lift;if(z>205)z=205+(z-205)*.68;d[i+c]=Math.max(0,Math.min(255,z))}
+  const frame=ctx.getImageData(0,0,w,h),d=frame.data;
+  // Wide, smooth frontal flash falloff: deliberately no person segmentation or cut-out.
+  const cx=w*.50,cy=h*.40,rx=w*.66,ry=h*.70;
+  for(let y=0;y<h;y++){
+   const ny=(y-cy)/ry;
+   for(let x=0;x<w;x++){
+    const i=(y*w+x)*4,nx=(x-cx)/rx,r2=nx*nx+ny*ny;
+    const field=Math.exp(-1.85*r2);
+    const lum=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];
+    const shadow=Math.max(0,Math.min(1,(145-lum)/145));
+    const mid=Math.max(0,1-Math.abs(lum-125)/125);
+    const highlight=Math.max(0,Math.min(1,(lum-150)/105));
+    // Lower ambient exposure, then add a stronger frontal flash concentrated near the center.
+    const exposure=-17 + field*(43 + 13*shadow + 7*mid + 5*highlight);
+    for(let c=0;c<3;c++){
+     let v=(d[i+c]-112)*1.23+112+exposure;
+     if(v>190)v=190+(v-190)*.78;
+     if(v>238)v=238+(v-238)*.45;
+     d[i+c]=Math.max(0,Math.min(255,v));
+    }
+   }
   }
   ctx.putImageData(frame,0,0);
-  // Subtle local contrast adds crisp flash definition without altering geometry or facial features.
-  const detail=document.createElement('canvas');detail.width=w;detail.height=h;detail.getContext('2d').drawImage(canvas,0,0);
-  ctx.save();ctx.globalAlpha=.14;ctx.filter='contrast(1.25)';ctx.drawImage(detail,0,0);ctx.restore();
-  canvas.toBlob(blob=>{if(!blob){status('画像を書き出せませんでした。');$('flash').disabled=false;return}if(processedURL)URL.revokeObjectURL(processedURL);processedURL=URL.createObjectURL(blob);show(processedURL);showingOriginal=false;$('compare').textContent='加工前を見る';$('save').disabled=false;$('flash').disabled=false;status('フラッシュ加工が完了しました。')},'image/jpeg',.96);
- },30)
+  // Create restrained glow only from already-bright pixels; this adds highlight bloom, not a face filter.
+  const glow=document.createElement('canvas');glow.width=w;glow.height=h;
+  const gctx=glow.getContext('2d',{willReadFrequently:true});
+  const gd=ctx.getImageData(0,0,w,h),px=gd.data;
+  for(let i=0;i<px.length;i+=4){
+   const l=.2126*px[i]+.7152*px[i+1]+.0722*px[i+2],a=Math.max(0,Math.min(0.24,(l-190)/260));
+   px[i]=Math.min(255,px[i]*a);px[i+1]=Math.min(255,px[i+1]*a);px[i+2]=Math.min(255,px[i+2]*a);px[i+3]=Math.round(255*a);
+  }
+  gctx.putImageData(gd,0,0);
+  ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.38;ctx.filter='blur('+Math.max(5,Math.round(Math.min(w,h)*.009))+'px)';ctx.drawImage(glow,0,0);ctx.restore();
+  canvas.toBlob(blob=>{
+   if(!blob){status('画像を書き出せませんでした。');$('flash').disabled=false;return}
+   if(processedURL)URL.revokeObjectURL(processedURL);processedURL=URL.createObjectURL(blob);show(processedURL);showingOriginal=false;
+   $('compare').textContent='加工前を見る';$('save').disabled=false;$('flash').disabled=false;status('フラッシュ加工が完了しました。');
+  },'image/jpeg',.96);
+ },30);
 }
 $('flash').addEventListener('click',applyFlash);
 $('compare').addEventListener('click',()=>{if(!img)return;if(!processedURL){show(originalURL);status('まだ加工していません。');return}showingOriginal=!showingOriginal;show(showingOriginal?originalURL:processedURL);$('compare').textContent=showingOriginal?'加工後を見る':'加工前を見る'});
 $('reset').addEventListener('click',()=>{if(!img)return;show(originalURL);showingOriginal=false;$('compare').textContent='加工前を見る';$('save').disabled=true;status('元の写真に戻しました。')});
 $('save').addEventListener('click',()=>{if(!processedURL)return;const a=document.createElement('a');a.href=processedURL;a.download='flash-studio.jpg';a.click()});
-</script>
-</body></html>
+</script></body></html>
