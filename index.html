@@ -26,7 +26,7 @@ main{max-width:920px;margin:auto;padding:16px;display:grid;gap:14px}.panel{backg
   <button id="toggle" disabled>加工前を見る</button><button id="save" disabled>JPEG保存</button>
  </div>
  <div class="controls">
-  <div class="control"><label for="flash">フラッシュの強さ</label><output id="flashValue">90%</output><input id="flash" type="range" min="0" max="100" value="90"></div>
+  <div class="control"><label for="flash">フラッシュの強さ</label><output id="flashValue">70%</output><input id="flash" type="range" min="0" max="100" value="70"></div>
   <div class="control"><label for="gloss">肌・髪のツヤ</label><output id="glossValue">75%</output><input id="gloss" type="range" min="0" max="100" value="75"></div>
   <div class="control"><label for="background">背景の暗さ</label><output id="backgroundValue">65%</output><input id="background" type="range" min="0" max="100" value="65"></div>
  </div>
@@ -63,8 +63,8 @@ void main(){
  vec3 lifted=base*(1.0+flashStrength*(0.16+0.30*flash));
  float sheen=glossStrength*0.16*flash*(0.25+0.75*highlight);
  lifted+=vec3(sheen);
- // Portrait-centred radial falloff, not semantic person segmentation.
- float person=texture(personMask,uv).r;\n float bgMask=1.0-smoothstep(0.22,0.78,person);
+ // Feathered person mask keeps the background transition soft.
+ float person=texture(personMask,uv).r;\n float bgMask=1.0-smoothstep(0.28,0.72,person);
  float bgFactor=1.0-backgroundStrength*0.68*bgMask;
  lifted*=bgFactor;
  outColor=vec4(clamp(lifted,0.,1.),1.);
