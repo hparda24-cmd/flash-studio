@@ -57,24 +57,25 @@ void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
  float maskRaw=texture(personMask,uv).r;
- float person=smoothstep(.12,.88,maskRaw);
+ // The worker already feathers the matte; keep a broad, soft transition without a bright fringe.
+ float person=smoothstep(.18,.82,maskRaw);
  float y=lum(base);
- // Lift shadows on the detected subject instead of brightening the whole frame.
- float shadow=1.0-smoothstep(.12,.72,y);
- vec3 lifted=base+(vec3(1.0)-base)*flashStrength*(.055+.20*shadow);
+ // Lift only darker subject pixels. Do not add a constant white veil over the person.
+ float shadow=1.0-smoothstep(.16,.66,y);
+ float lift=flashStrength*.19*shadow*(1.0-.25*y);
+ vec3 lifted=base+(vec3(1.0)-base)*lift;
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float key=exp(-d*d*3.15);
- float exposure=flashStrength*(.035+.34*key)*(1.0-.38*y);
+ float exposure=flashStrength*(.015+.13*key)*(1.0-.55*y);
  vec3 lit=lifted*(1.0+exposure);
- // Neutral white balance; reduce red cast without turning skin blue.
- float wb=flashStrength*(.35+.65*key);
- lit*=vec3(1.0-.075*wb,1.0,1.0+.035*wb);
- // Preserve skin texture and restrain added shine in already bright areas.
- float hi=smoothstep(.68,.94,y);
- float sheen=glossStrength*.035*hi*key;
+ // Subtle neutral balance: suppress red slightly, with almost no blue push.
+ float wb=flashStrength*(.25+.75*key);
+ lit*=vec3(1.0-.045*wb,1.0,1.0+.012*wb);
+ // Keep existing highlights and eye reflections from becoming brighter or hazier.
+ float hi=smoothstep(.62,.86,y);
+ float sheen=glossStrength*.012*hi*key;
  lit+=base*sheen;
- lit=mix(lit,base+(lit-base)*.58,hi*.30);
- // Background is darkened only outside the person mask.
+ // Darken background outside the softened subject matte only.
  vec3 bg=base*(1.0-backgroundStrength*.58*(1.0-person));
  vec3 result=mix(bg,lit,person);
  outColor=vec4(clamp(result,0.0,1.0),1.0);
