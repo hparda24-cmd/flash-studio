@@ -30,8 +30,9 @@ self.onmessage = async e => {
     const channels=mask.channels || Math.round(mask.data.length/(mask.width*mask.height));
     const data=new Uint8Array(mask.width*mask.height);
     for(let i=0;i<data.length;i++){
-      // Mask output can be grayscale or RGBA; use its first channel as alpha.
-      data[i]=mask.data[i*channels];
+      // The background-removal pipeline returns RGBA; alpha is channel 3.
+      // If a grayscale matte is returned, use channel 0.
+      data[i]=mask.data[i*channels+(channels>=4?3:0)];
     }
     postMessage({type:'mask',id:m.id,width:mask.width,height:mask.height,data},[data.buffer]);
   } catch(err){
