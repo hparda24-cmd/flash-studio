@@ -57,25 +57,29 @@ void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
  float maskRaw=texture(personMask,uv).r;
- // The worker already feathers the matte; keep a broad, soft transition without a bright fringe.
- // MODNet returns a soft alpha matte; preserve its fractional edge values.
+ // Keep the AI soft matte for hair and edge compositing.
  float person=clamp(maskRaw,0.0,1.0);
  float y=lum(base);
- // Lift only the deepest shadows; preserve midtone gradients and bright highlights.
- float shadow=1.0-smoothstep(.10,.56,y);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float key=exp(-d*d*3.15);
+ // Bring back the pre-AI directional flash: a strong neutral light, applied to the person only.
+ float exposure=flashStrength*(.06+.78*key)*(1.0-.32*y);
+ vec3 lit=base*(1.0+exposure);
+ // Lift deep shadows without flattening midtones or erasing facial planes.
+ float shadow=1.0-smoothstep(.10,.56,y);
  float toe=flashStrength*.13*shadow;
- // Gentle midtone contrast keeps facial planes and clothing folds dimensional.
  float contrasted=clamp((y-.42)*1.10+.42,0.0,1.0);
  float targetY=mix(y,contrasted,flashStrength*.28)+toe;
  targetY=min(targetY,y+toe);
- vec3 lit=base*(targetY/max(y,.025));
- // Boost only existing highlights to recover a natural glossy flash reflection.
+ lit*=targetY/max(y,.025);
+ // Retain the earlier cool-neutral white-flash balance, without a warm cast.
+ float whiteBalance=flashStrength*key;
+ lit*=vec3(1.0-0.085*whiteBalance,1.0,1.0+0.075*whiteBalance);
+ // Restore a restrained glossy response only where highlights already exist.
  float hi=smoothstep(.43,.78,y);
  float sheen=glossStrength*.065*hi*key;
  lit+=base*sheen;
- // Darken background outside the softened subject matte only.
+ // Keep the background dark and separate from the softened subject matte.
  vec3 bg=base*(1.0-backgroundStrength*.58*(1.0-person));
  vec3 result=mix(bg,lit,person);
  outColor=vec4(clamp(result,0.0,1.0),1.0);
