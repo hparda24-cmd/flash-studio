@@ -61,15 +61,20 @@ void main(){
  // MODNet returns a soft alpha matte; preserve its fractional edge values.
  float person=clamp(maskRaw,0.0,1.0);
  float y=lum(base);
- // Lift shadow luminance while preserving each pixel's original RGB ratios and texture.
- float shadow=1.0-smoothstep(.18,.62,y);
+ // Lift only the deepest shadows; preserve midtone gradients and bright highlights.
+ float shadow=1.0-smoothstep(.10,.56,y);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float key=exp(-d*d*3.15);
- float lift=flashStrength*(.24*shadow+.035*key*(1.0-smoothstep(.35,.82,y)));
- float targetY=y+(1.0-y)*lift;
- vec3 lit=base*(targetY/max(y,.035));
- // No white overlay, global exposure wash, or artificial skin sheen.
- // Keep the flash neutral; preserve original skin, clothing, hair and eye highlights.
+ float toe=flashStrength*.13*shadow;
+ // Gentle midtone contrast keeps facial planes and clothing folds dimensional.
+ float contrasted=clamp((y-.42)*1.10+.42,0.0,1.0);
+ float targetY=mix(y,contrasted,flashStrength*.28)+toe;
+ targetY=min(targetY,y+toe);
+ vec3 lit=base*(targetY/max(y,.025));
+ // Boost only existing highlights to recover a natural glossy flash reflection.
+ float hi=smoothstep(.43,.78,y);
+ float sheen=glossStrength*.065*hi*key;
+ lit+=base*sheen;
  // Darken background outside the softened subject matte only.
  vec3 bg=base*(1.0-backgroundStrength*.58*(1.0-person));
  vec3 result=mix(bg,lit,person);
