@@ -61,6 +61,91 @@ void main(){
  float person=clamp(texture(personMask,uv).r,0.0,1.0);
  float y=lum(base);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
+ float frontal=exp(-d*d*1.65);
+ float fs=flashStrength;
+ // Darken ambient surroundings gently; keep the person integrated with the scene.
+ float ambient=1.0-backgroundStrength*.22*(1.0-person);
+ vec3 result=base*ambient;
+ // Restrained direct-flash lift: strongest in midtones, never a blanket white wash.
+ float midtone=1.0-smoothstep(.38,.82,y);
+ float flashGain=fs*(.075+.075*frontal)*midtone*person;
+ result*=1.0+flashGain;
+ // A small contrast increase restores the crispness of a real on-camera flash.
+ vec3 contrasted=(result-vec3(.18))*(1.0+fs*.075)+vec3(.18);
+ result=mix(result,contrasted,person);
+ // Tiny specular accent only on highlights that already exist in the photograph.
+ float hi=smoothstep(.62,.88,y)*person;
+ result+=vec3(hi*glossStrength*.018*fs*frontal);
+ // Soft highlight shoulder prevents hard clipping while retaining bright flash highlights.
+ float peak=max(max(result.r,result.g),result.b);
+ float over=max(peak-.78,0.0);
+ result/=1.0+over*1.8;
+ float edge=smoothstep(.30,.98,d);
+ result*=1.0-backgroundStrength*.035*edge;
+ outColor=vec4(clamp(result,0.0,1.0),1.0);
+}`!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101010"><title>FLASH STUDIO — Local Relight Lab</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#101010;color:#f5f5f5;font:15px/1.5 system-ui,-apple-system,"Noto Sans JP",sans-serif}
+header{padding:18px 20px;border-bottom:1px solid #333}.brand{font-weight:800;letter-spacing:.18em;font-size:18px}.sub{color:#aaa;font-size:11px;letter-spacing:.1em}
+main{max-width:920px;margin:auto;padding:16px;display:grid;gap:14px}.panel{background:#1b1b1b;border:1px solid #343434;border-radius:16px;overflow:hidden}
+.bar{padding:12px 15px;border-bottom:1px solid #333;color:#aaa;font-size:12px;display:flex;justify-content:space-between}
+.stage{min-height:250px;display:grid;place-items:center;background:#080808}.stage canvas,.stage img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}.stage img{max-width:100%}.stage:has(canvas:not([hidden])),.stage:has(img:not([hidden])){min-height:0;align-items:start}.stage canvas[hidden],.stage img[hidden],.stage .empty[hidden]{display:none!important}
+.empty{padding:36px 18px;text-align:center;color:#aaa}.empty strong{display:block;color:#fff;font-size:17px;margin-bottom:8px}
+.actions{display:flex;flex-wrap:wrap;gap:9px;padding:13px}button,.pick{border:1px solid #555;background:#292929;color:#fff;padding:12px 15px;border-radius:11px;font:inherit;cursor:pointer}button.primary,.pick.primary{background:#f1eee9;color:#111;border-color:#f1eee9;font-weight:750}button:disabled{opacity:.4;cursor:default}input{display:none}
+.status{padding:0 15px 14px;color:#cfcfcf;font-size:12px;min-height:34px}.controls{padding:4px 15px 16px;display:grid;gap:13px}.control{display:grid;grid-template-columns:1fr auto;gap:5px 12px;align-items:center}.control label{font-size:13px;color:#eee}.control output{font-size:12px;color:#bbb;font-variant-numeric:tabular-nums}.controls input[type=range]{display:block;width:100%;grid-column:1/-1;accent-color:#eee;height:22px}.details{padding:16px}.details h2{font-size:14px;margin:0 0 7px}.details p{color:#aaa;font-size:12px;margin:0 0 14px}.meter{height:5px;background:#333;border-radius:5px;overflow:hidden;margin-top:8px}.meter span{display:block;height:100%;width:0;background:#ddd;transition:width .2s}
+@media(min-width:760px){main{grid-template-columns:1.2fr .8fr;align-items:start}}
+</style></head>
+<body>
+<header><div class="brand">FLASH STUDIO</div><div class="sub">LOCAL RELIGHT LAB / PROTOTYPE 01</div></header>
+<main>
+<section class="panel">
+ <div class="bar"><span>PREVIEW</span><span id="size">画像未選択</span></div>
+ <div class="stage"><div class="empty" id="empty"><strong>写真を選択してください</strong>写真はこの端末内だけで処理します。</div><canvas id="view" hidden></canvas><img id="fallbackPreview" hidden alt="選択した写真のプレビュー"></div>
+ <div class="actions">
+  <label class="pick" for="file">写真を選ぶ</label><input id="file" type="file" accept="image/*">
+  <button id="run" class="primary" disabled>フラッシュ加工</button>
+  <button id="toggle" disabled>加工前を見る</button><button id="save" disabled>JPEG保存</button>
+ </div>
+ <div class="controls">
+  <div class="control"><label for="flash">フラッシュの強さ</label><output id="flashValue">70%</output><input id="flash" type="range" min="0" max="100" value="70"></div>
+  <div class="control"><label for="gloss">肌・髪のツヤ</label><output id="glossValue">75%</output><input id="gloss" type="range" min="0" max="100" value="75"></div>
+  <div class="control"><label for="background">周辺の暗さ</label><output id="backgroundValue">65%</output><input id="background" type="range" min="0" max="100" value="72"></div>
+ </div>
+ <div class="status" id="status">写真は端末内で処理します。人物マスク用モデルは初回のみ読み込みます。写真は外部送信されません。</div>
+</section>
+<aside class="panel details">
+ <h2>PERSON MASK + LOCAL RELIGHT</h2>
+ <p>人物領域をAIで推定し、人物の影を持ち上げながら背景だけを暗くします。顔の再生成や輪郭・パーツの変更は行いません。</p>
+ <h2>プライバシー</h2>
+ <p>写真データは端末内で処理します。人物マスク用モデルは初回のみ配信元から読み込まれますが、写真は外部に送信しません。</p>
+ <h2>試作の制約</h2>
+ <p>人物マスクはAIの推定です。髪の細い毛束や背景との境界は写真によって不正確になる場合があります。</p>
+ <div class="meter"><span id="progress"></span></div>
+</aside>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id),canvas=$('view'),fallback=$('fallbackPreview'),gl=canvas.getContext('webgl2',{alpha:false,preserveDrawingBuffer:true});
+let image=null,sourceURL=null,processed=false,worker=null,job=0,program=null,texImage=null,texDepth=null,texPerson=null;
+function say(s){$('status').textContent=s}
+function showFallback(){canvas.hidden=true;fallback.hidden=false;}
+function showCanvas(){fallback.hidden=true;canvas.hidden=false;}
+if(!gl){say('このブラウザはWebGL2に対応していません。Chromeの最新版でお試しください。')}
+const vs=`#version 300 es
+in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const fs=`#version 300 es
+precision highp float;in vec2 uv;out vec4 outColor;
+uniform sampler2D photo;uniform sampler2D depthMap;uniform sampler2D personMask;uniform vec2 texel;uniform float depthFlip;uniform int originalMode;uniform float flashStrength;uniform float glossStrength;uniform float backgroundStrength;
+float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+void main(){
+ vec3 base=texture(photo,uv).rgb;
+ if(originalMode==1){outColor=vec4(base,1.);return;}
+ float person=clamp(texture(personMask,uv).r,0.0,1.0);
+ float y=lum(base);
+ float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  // A direct on-camera flash: strong frontal illumination on the subject,
  // with ambient exposure falling away in the background.
  float frontal=exp(-d*d*1.65);
