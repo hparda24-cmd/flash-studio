@@ -58,7 +58,8 @@ void main(){
  if(originalMode==1){outColor=vec4(base,1.);return;}
  float maskRaw=texture(personMask,uv).r;
  // The worker already feathers the matte; keep a broad, soft transition without a bright fringe.
- // MODNet already returns a soft alpha matte; preserve its fractional edge values.\n float person=clamp(maskRaw,0.0,1.0);
+ // MODNet returns a soft alpha matte; preserve its fractional edge values.
+ float person=clamp(maskRaw,0.0,1.0);
  float y=lum(base);
  // Lift only darker subject pixels. Do not add a constant white veil over the person.
  float shadow=1.0-smoothstep(.16,.66,y);
