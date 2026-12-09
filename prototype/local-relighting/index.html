@@ -56,32 +56,28 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
- float maskRaw=texture(personMask,uv).r;
- // Keep the AI soft matte for hair and edge compositing.
- float person=clamp(maskRaw,0.0,1.0);
+ float person=clamp(texture(personMask,uv).r,0.0,1.0);
  float y=lum(base);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float key=exp(-d*d*3.15);
- // Bring back the pre-AI directional flash: a strong neutral light, applied to the person only.
- float exposure=flashStrength*(.06+.78*key)*(1.0-.32*y);
- vec3 lit=base*(1.0+exposure);
- // Lift deep shadows without flattening midtones or erasing facial planes.
- float shadow=1.0-smoothstep(.10,.56,y);
- float toe=flashStrength*.13*shadow;
- float contrasted=clamp((y-.42)*1.10+.42,0.0,1.0);
- float targetY=mix(y,contrasted,flashStrength*.28)+toe;
- targetY=min(targetY,y+toe);
- lit*=targetY/max(y,.025);
- // Retain the earlier cool-neutral white-flash balance, without a warm cast.
- float whiteBalance=flashStrength*key;
- lit*=vec3(1.0-0.085*whiteBalance,1.0,1.0+0.075*whiteBalance);
- // Restore a restrained glossy response only where highlights already exist.
- float hi=smoothstep(.43,.78,y);
- float sheen=glossStrength*.065*hi*key;
- lit+=base*sheen;
- // Keep the background dark and separate from the softened subject matte.
- vec3 bg=base*(1.0-backgroundStrength*.58*(1.0-person));
- vec3 result=mix(bg,lit,person);
+ // One shared light field across the whole frame avoids a cut-out subject look.
+ float exposure=flashStrength*(.035+.34*key)*(1.0-.42*y);
+ vec3 result=base*(1.0+exposure);
+ // Very restrained shadow recovery on the subject, blended through the soft matte.
+ float shadow=1.0-smoothstep(.08,.52,y);
+ float shadowLift=flashStrength*.075*shadow*person;
+ result+=base*(shadowLift/max(y,.04));
+ // Preserve midtone depth; do not add a white veil or flatten facial planes.
+ float mid=smoothstep(.18,.72,y)*(1.0-smoothstep(.72,.96,y));
+ result*=1.0+(y-.45)*flashStrength*.045*mid;
+ // Add a little sheen only to existing highlights.
+ float hi=smoothstep(.58,.88,y);
+ result+=base*(glossStrength*.028*hi*key);
+ // Gentle edge vignette across the entire image; only a very small extra background separation.
+ float edge=smoothstep(.18,.95,d);
+ float vignette=1.0-backgroundStrength*.19*edge;
+ float bgSeparation=1.0-backgroundStrength*.10*(1.0-person);
+ result*=vignette*mix(bgSeparation,1.0,person);
  outColor=vec4(clamp(result,0.0,1.0),1.0);
 }`;
 function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
