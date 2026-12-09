@@ -63,6 +63,9 @@ void main(){
  // One shared light field across the whole frame avoids a cut-out subject look.
  float exposure=flashStrength*(.035+.34*key)*(1.0-.42*y);
  vec3 result=base*(1.0+exposure);
+ // Neutral white-flash balance: gently suppress warm red and restore a little blue.
+ float wb=flashStrength;
+ result*=vec3(1.0-.045*wb,1.0,1.0+.028*wb);
  // Very restrained shadow recovery on the subject, blended through the soft matte.
  float shadow=1.0-smoothstep(.08,.52,y);
  float shadowLift=flashStrength*.075*shadow*person;
