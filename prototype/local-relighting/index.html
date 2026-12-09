@@ -61,30 +61,29 @@ void main(){
  float person=clamp(texture(personMask,uv).r,0.0,1.0);
  float y=lum(base);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
- float key=exp(-d*d*3.15);
- // One shared light field across the whole frame avoids a cut-out subject look.
- float exposure=flashStrength*(.035+.34*key)*(1.0-.42*y);
- vec3 result=base*(1.0+exposure);
- // Neutral white-flash balance: gently suppress warm red and restore a little blue.
- float wb=flashStrength;
- result*=vec3(1.0-.045*wb,1.0,1.0+.028*wb);
- // Very restrained shadow recovery on the subject, blended through the soft matte.
- float shadow=1.0-smoothstep(.08,.52,y);
- float shadowLift=flashStrength*.075*shadow*person;
- result+=base*(shadowLift/max(y,.04));
- // Preserve midtone depth; do not add a white veil or flatten facial planes.
- float mid=smoothstep(.18,.72,y)*(1.0-smoothstep(.72,.96,y));
- result*=1.0+(y-.45)*flashStrength*.045*mid;
- // Add a little sheen only to existing highlights.
- float hi=smoothstep(.58,.88,y);
- result+=base*(glossStrength*.028*hi*key);
- // Gentle edge vignette across the entire image; only a very small extra background separation.
- float edge=smoothstep(.18,.95,d);
- float vignette=1.0-backgroundStrength*.19*edge;
- float bgSeparation=1.0-backgroundStrength*.10*(1.0-person);
- result*=vignette*mix(bgSeparation,1.0,person);
+ // A direct on-camera flash: strong frontal illumination on the subject,
+ // with ambient exposure falling away in the background.
+ float frontal=exp(-d*d*1.65);
+ float fs=flashStrength;
+ float ambient=1.0-backgroundStrength*.30*(1.0-person);
+ vec3 result=base*ambient;
+ // Lift subject midtones, not the whole person uniformly; retain dark planes.
+ float midLift=fs*(.17+.19*frontal)*(1.0-smoothstep(.48,.92,y))*person;
+ result+=base*(midLift/max(y,.10));
+ // Direct flash increases local contrast and gives the face/body a crisp camera-flash look.
+ vec3 subject=result;
+ subject=(subject-vec3(.18))*(1.0+fs*.18)+vec3(.18);
+ result=mix(result,subject,person);
+ // Neutral white flash: no warm tint and no milky white overlay.
+ // Specular response is restricted to existing bright skin/hair highlights.
+ float hi=smoothstep(.52,.82,y)*person;
+ float hotspot=hi*(.018+glossStrength*.055)*fs*frontal;
+ result+=vec3(hotspot);
+ // Very subtle global falloff; avoid a visible cut-out boundary.
+ float edge=smoothstep(.30,.98,d);
+ result*=1.0-backgroundStrength*.045*edge;
  outColor=vec4(clamp(result,0.0,1.0),1.0);
-}`;
+}`
 function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 function initGL(){if(!gl)return;program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);texImage=gl.createTexture();texDepth=gl.createTexture();texPerson=gl.createTexture();[0,1,2].forEach(i=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,i===0?texImage:(i===1?texDepth:texPerson));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)});gl.uniform1i(gl.getUniformLocation(program,'photo'),0);gl.uniform1i(gl.getUniformLocation(program,'depthMap'),1);gl.uniform1i(gl.getUniformLocation(program,'personMask'),2)}
 try{initGL()}catch(e){say('GPU初期化エラー: '+e.message)}
