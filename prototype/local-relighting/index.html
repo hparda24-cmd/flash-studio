@@ -28,7 +28,7 @@ main{max-width:920px;margin:auto;padding:16px;display:grid;gap:14px}.panel{backg
  <div class="controls">
   <div class="control"><label for="flash">フラッシュの強さ</label><output id="flashValue">70%</output><input id="flash" type="range" min="0" max="100" value="70"></div>
   <div class="control"><label for="gloss">肌・髪のツヤ</label><output id="glossValue">75%</output><input id="gloss" type="range" min="0" max="100" value="75"></div>
-  <div class="control"><label for="background">周辺の暗さ</label><output id="backgroundValue">65%</output><input id="background" type="range" min="0" max="100" value="72"></div>
+  <div class="control"><label for="background">周辺の暗さ</label><output id="backgroundValue">82%</output><input id="background" type="range" min="0" max="100" value="82"></div>
  </div>
  <div class="status" id="status">写真は端末内で処理します。人物マスク用モデルは初回のみ読み込みます。写真は外部送信されません。</div>
 </section>
@@ -66,24 +66,23 @@ void main(){
  float fs=flashStrength;
  float bg=backgroundStrength;
  vec3 result=base;
- // Only gently reduce ambient background; avoid making the subject/background split obvious.
- float backgroundFalloff=bg*.035*(1.0-person);
+ // Darken ambient surroundings gently while preserving a natural matte transition.
+ float backgroundFalloff=bg*.070*(1.0-person);
  result*=1.0-backgroundFalloff;
  // Lift only deep shadows, not the whole subject or already bright skin.
  float shadow=1.0-smoothstep(.08,.43,y);
  float shadowLift=fs*.13*shadow*person;
  result*=1.0+shadowLift;
- // Localized frontal flash: a stronger center with natural falloff toward the edges.
+ // A subtly cool-neutral frontal flash, applied only to the localized light contribution.
  float midtone=1.0-smoothstep(.32,.78,y);
- float beam=fs*(.025+.16*hotspot);
- result*=1.0+beam*midtone*person;
+ float beam=fs*(.025+.16*hotspot)*midtone*person;
+ result+=base*beam*vec3(.995,1.0,1.012);
  // Restore crisp tonal separation so the image does not look veiled or washed out.
  float contrast=person*fs*.075;
  result=(result-vec3(.42))*(1.0+contrast)+vec3(.42);
  // Preserve original highlight texture; no artificial white glow.
  float hi=smoothstep(.70,.94,y)*person;
  result+=vec3(hi*glossStrength*.002*fs*hotspot);
- // Soft roll-off only at the very brightest values.
  float peak=max(max(result.r,result.g),result.b);
  float over=max(peak-.96,0.0);
  result/=1.0+over*.8;
@@ -98,7 +97,7 @@ function draw(depthData=null,original=false){if(!image)return false;if(!gl||!pro
   const url=URL.createObjectURL(f),im=new Image();
   im.onload=()=>{
    try{
-    const max=1280,scale=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));
+    const max=2560,scale=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));
     const w=Math.max(1,Math.round(im.naturalWidth*scale)),h=Math.max(1,Math.round(im.naturalHeight*scale));
     const c=document.createElement('canvas');c.width=w;c.height=h;
     // Normalize HDR/wide-gamut inputs to ordinary 8-bit sRGB before WebGL upload.
@@ -106,7 +105,7 @@ function draw(depthData=null,original=false){if(!image)return false;if(!gl||!pro
     try{ctx=c.getContext('2d',{colorSpace:'srgb',colorType:'unorm8',willReadFrequently:true})}
     catch(_){ctx=c.getContext('2d',{willReadFrequently:true})}
     if(!ctx)throw Error('画像変換用Canvasを作成できませんでした');
-    ctx.drawImage(im,0,0,w,h);
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(im,0,0,w,h);
     const pixels=ctx.getImageData(0,0,w,h);
     ctx.putImageData(pixels,0,0);
     if(sourceURL)URL.revokeObjectURL(sourceURL);
@@ -131,6 +130,6 @@ function getPersonWorker(){if(worker)return worker;worker=new Worker('./person-w
 $('run').addEventListener('click',()=>{if(!image)return;$('run').disabled=true;$('toggle').disabled=true;$('save').disabled=true;$('progress').style.width='8%';say('人物の輪郭をAIで判定しています… 初回はモデルの読み込みに時間がかかります。');try{const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(image,0,0);const rgba=cx.getImageData(0,0,c.width,c.height).data;const copy=new Uint8ClampedArray(rgba);job++;getPersonWorker().postMessage({type:'segment',id:job,width:c.width,height:c.height,rgba:copy},[copy.buffer]);}catch(err){$('run').disabled=false;say('AI処理を開始できませんでした: '+(err.message||err));}});function refreshControls(){ $('flashValue').textContent=$('flash').value+'%';$('glossValue').textContent=$('gloss').value+'%';$('backgroundValue').textContent=$('background').value+'%';if(processed)draw(window.currentDepth,false); }
 $('flash').addEventListener('input',refreshControls);$('gloss').addEventListener('input',refreshControls);$('background').addEventListener('input',refreshControls);refreshControls();
 $('toggle').addEventListener('click',()=>{if(!image)return;const orig=$('toggle').dataset.orig!=='1';$('toggle').dataset.orig=orig?'1':'0';draw(window.currentDepth,orig);$('toggle').textContent=orig?'加工後を見る':'加工前を見る'});
-$('save').addEventListener('click',()=>{canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='flash-studio-local-relight.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)},'image/jpeg',.96)});
+$('save').addEventListener('click',()=>{canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='flash-studio-local-relight.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)},'image/jpeg',.98)});
 </script>
 </body></html>
