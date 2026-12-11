@@ -69,17 +69,10 @@ void main(){
  // Darken ambient surroundings gently while preserving a natural matte transition.
  float backgroundFalloff=bg*.19*(1.0-person);
  result*=1.0-backgroundFalloff;
- // Detect skin-toned regions so facial shadows can be opened without bleaching hair or clothing.
- float skinHue=smoothstep(.012,.085,base.r-base.g)*smoothstep(.008,.075,base.g-base.b);
- float skinBright=smoothstep(.12,.34,y);
- float skinMask=skinHue*skinBright*person;
- // Suppress the shadow itself: lift dark skin tones toward the midtones, with a smooth roll-off.
- float faceShadow=1.0-smoothstep(.16,.58,y);
- float shadowLift=fs*.27*faceShadow*skinMask;
- result+=vec3(shadowLift);
- // A smaller general shadow recovery keeps dark clothing and hair from becoming flat.
- float subjectShadow=1.0-smoothstep(.08,.34,y);
- result+=vec3(fs*.045*subjectShadow*person);
+ // Lift only deep shadows gently, without flattening facial shading.
+ float shadow=1.0-smoothstep(.08,.43,y);
+ float shadowLift=fs*.13*shadow*person;
+ result*=1.0+shadowLift;
  // A subtly cool-neutral frontal flash, applied only to the localized light contribution.
  float midtone=1.0-smoothstep(.32,.78,y);
  float beam=fs*(.035+.20*hotspot)*midtone*person;
