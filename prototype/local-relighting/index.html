@@ -82,7 +82,7 @@ void main(){
  result=(result-vec3(.42))*(1.0+contrast)+vec3(.42);
  // Bloom only existing lit details, not the whole frame.
  float hi=smoothstep(.58,.88,y)*person;
- float bloom=hi*glossStrength*.015*fs*(.35+.65*hotspot);
+ float bloom=hi*glossStrength*.030*fs*(.35+.65*hotspot);
  result+=vec3(bloom)*vec3(.995,1.0,1.012);
  // A subtle localized aura adds luminous presence while retaining texture.
  float aura=exp(-d*d*1.25)*midtone*person;
