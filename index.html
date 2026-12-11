@@ -28,7 +28,7 @@ main{max-width:920px;margin:auto;padding:16px;display:grid;gap:14px}.panel{backg
  <div class="controls">
   <div class="control"><label for="flash">フラッシュの強さ</label><output id="flashValue">70%</output><input id="flash" type="range" min="0" max="100" value="70"></div>
   <div class="control"><label for="gloss">肌・髪のツヤ</label><output id="glossValue">75%</output><input id="gloss" type="range" min="0" max="100" value="75"></div>
-  <div class="control"><label for="background">周辺の暗さ</label><output id="backgroundValue">82%</output><input id="background" type="range" min="0" max="100" value="82"></div>
+  <div class="control"><label for="background">周辺の暗さ</label><output id="backgroundValue">72%</output><input id="background" type="range" min="0" max="100" value="72"></div>
  </div>
  <div class="status" id="status">写真は端末内で処理します。人物マスク用モデルは初回のみ読み込みます。写真は外部送信されません。</div>
 </section>
@@ -67,7 +67,7 @@ void main(){
  float bg=backgroundStrength;
  vec3 result=base;
  // Darken ambient surroundings gently while preserving a natural matte transition.
- float backgroundFalloff=bg*.070*(1.0-person);
+ float backgroundFalloff=bg*.19*(1.0-person);
  result*=1.0-backgroundFalloff;
  // Lift only deep shadows, not the whole subject or already bright skin.
  float shadow=1.0-smoothstep(.08,.43,y);
@@ -75,14 +75,18 @@ void main(){
  result*=1.0+shadowLift;
  // A subtly cool-neutral frontal flash, applied only to the localized light contribution.
  float midtone=1.0-smoothstep(.32,.78,y);
- float beam=fs*(.025+.16*hotspot)*midtone*person;
+ float beam=fs*(.035+.20*hotspot)*midtone*person;
  result+=base*beam*vec3(.995,1.0,1.012);
  // Restore crisp tonal separation so the image does not look veiled or washed out.
  float contrast=person*fs*.075;
  result=(result-vec3(.42))*(1.0+contrast)+vec3(.42);
- // Preserve original highlight texture; no artificial white glow.
- float hi=smoothstep(.70,.94,y)*person;
- result+=vec3(hi*glossStrength*.002*fs*hotspot);
+ // Bloom only existing lit details, not the whole frame.
+ float hi=smoothstep(.58,.88,y)*person;
+ float bloom=hi*glossStrength*.010*fs*(.35+.65*hotspot);
+ result+=vec3(bloom)*vec3(.995,1.0,1.012);
+ // A subtle localized aura adds luminous presence while retaining texture.
+ float aura=exp(-d*d*1.25)*midtone*person;
+ result+=base*vec3(.010,.011,.013)*fs*aura;
  float peak=max(max(result.r,result.g),result.b);
  float over=max(peak-.96,0.0);
  result/=1.0+over*.8;
