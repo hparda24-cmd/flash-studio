@@ -58,28 +58,36 @@ float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
- float person=clamp(texture(personMask,uv).r,0.0,1.0);
+ float rawMask=clamp(texture(personMask,uv).r,0.0,1.0);
+ float person=smoothstep(.10,.88,rawMask);
  float y=lum(base);
- float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
- float frontal=exp(-d*d*1.65);
+ // Broad frontal falloff approximates a compact camera's on-camera flash.
+ float d=length((uv-vec2(.5,.48))*vec2(.92,1.04));
+ float hotspot=exp(-d*d*1.55);
  float fs=flashStrength;
- float ambient=1.0-backgroundStrength*.22*(1.0-person);
- vec3 result=base*ambient;
- float midtone=1.0-smoothstep(.38,.82,y);
- float flashGain=fs*(.075+.075*frontal)*midtone*person;
- result*=1.0+flashGain;
- vec3 contrasted=(result-vec3(.18))*(1.0+fs*.075)+vec3(.18);
- result=mix(result,contrasted,person);
- float hi=smoothstep(.62,.88,y)*person;
- result+=vec3(hi*glossStrength*.018*fs*frontal);
+ float bg=backgroundStrength;
+ // A little flash spill keeps the subject and setting in one shared exposure.
+ float spill=fs*(.012+.020*hotspot);
+ vec3 result=base*(1.0+spill);
+ // The background falls off gently, with a softened matte transition.
+ float backgroundFalloff=bg*(.10+.075*(1.0-hotspot))*(1.0-person);
+ result*=1.0-backgroundFalloff;
+ // Direct flash lifts subject midtones more than existing highlights.
+ float midtone=1.0-smoothstep(.34,.80,y);
+ float frontalGain=fs*(.075+.105*hotspot)*midtone*person;
+ result*=1.0+frontalGain;
+ // A restrained contrast increase gives the crisp snapshot character.
+ float contrastMix=person*fs*.045;
+ vec3 crisp=(result-vec3(.18))*(1.0+fs*.055)+vec3(.18);
+ result=mix(result,crisp,contrastMix);
+ float hi=smoothstep(.60,.90,y)*person;
+ result+=vec3(hi*glossStrength*.010*fs*(.45+.55*hotspot));
+ // Gentle highlight shoulder prevents clipping without a white veil.
  float peak=max(max(result.r,result.g),result.b);
- float over=max(peak-.78,0.0);
- result/=1.0+over*1.8;
- float edge=smoothstep(.30,.98,d);
- result*=1.0-backgroundStrength*.035*edge;
+ float over=max(peak-.84,0.0);
+ result/=1.0+over*1.35;
  outColor=vec4(clamp(result,0.0,1.0),1.0);
-}`;
-function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+}`;function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 function initGL(){if(!gl)return;program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);texImage=gl.createTexture();texDepth=gl.createTexture();texPerson=gl.createTexture();[0,1,2].forEach(i=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,i===0?texImage:(i===1?texDepth:texPerson));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)});gl.uniform1i(gl.getUniformLocation(program,'photo'),0);gl.uniform1i(gl.getUniformLocation(program,'depthMap'),1);gl.uniform1i(gl.getUniformLocation(program,'personMask'),2)}
 try{initGL()}catch(e){say('GPU初期化エラー: '+e.message)}
 function draw(depthData=null,original=false){if(!image)return false;if(!gl||!program||!texImage||!texDepth||!texPerson){showFallback();return false;}try{showCanvas();gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(program);gl.uniform2f(gl.getUniformLocation(program,'texel'),1/canvas.width,1/canvas.height);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texImage);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texDepth);if(depthData){const flipped=new Uint8Array(depthData.data.length);for(let y=0;y<depthData.height;y++){const a=y*depthData.width;flipped.set(depthData.data.subarray(a,a+depthData.width),(depthData.height-1-y)*depthData.width)}gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,depthData.width,depthData.height,0,gl.RED,gl.UNSIGNED_BYTE,flipped);gl.uniform1f(gl.getUniformLocation(program,'depthFlip'),depthData.flip?1:0);gl.uniform2f(gl.getUniformLocation(program,'texel'),1/depthData.width,1/depthData.height)}else{const z=new Uint8Array([128]);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,z)}gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texPerson);const pm=window.personMask;if(pm){const flipMask=new Uint8Array(pm.data.length);for(let y=0;y<pm.height;y++){const a=y*pm.width;flipMask.set(pm.data.subarray(a,a+pm.width),(pm.height-1-y)*pm.width)}gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,pm.width,pm.height,0,gl.RED,gl.UNSIGNED_BYTE,flipMask)}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([255]))}gl.uniform1i(gl.getUniformLocation(program,'originalMode'),original?1:0);gl.uniform1f(gl.getUniformLocation(program,'flashStrength'),Number($('flash').value)/100);gl.uniform1f(gl.getUniformLocation(program,'glossStrength'),Number($('gloss').value)/100);gl.uniform1f(gl.getUniformLocation(program,'backgroundStrength'),Number($('background').value)/100);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);const err=gl.getError();if(err!==gl.NO_ERROR)throw Error('WebGL描画エラー: '+err);return true}catch(err){showFallback();say('写真は読み込めましたが、プレビュー描画に失敗しました。ページを再読み込みして再試行してください。詳細: '+err.message);return false}}
