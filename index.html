@@ -54,7 +54,7 @@ const vs=`#version 300 es
 in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const fs=`#version 300 es
 precision highp float;in vec2 uv;out vec4 outColor;
-uniform sampler2D photo;uniform sampler2D depthMap;uniform sampler2D personMask;uniform sampler2D faceMask;uniform vec2 texel;uniform float depthFlip;uniform int originalMode;uniform float flashStrength;uniform float glossStrength;uniform float backgroundStrength;
+uniform sampler2D photo;uniform sampler2D depthMap;uniform sampler2D personMask;uniform sampler2D faceMask;uniform vec2 texel;uniform float depthFlip;uniform int originalMode;uniform float flashStrength;uniform float glossStrength;uniform float backgroundStrength;uniform float digicamStrength;
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 void main(){
  vec3 base=texture(photo,uv).rgb;
