@@ -60,7 +60,9 @@ void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
  float rawMask=clamp(texture(personMask,uv).r,0.0,1.0);
- float person=smoothstep(.08,.90,rawMask);
+ // A wide transition keeps the relighting from looking like a cut-out.
+ float person=smoothstep(.025,.975,rawMask);
+ float personCore=smoothstep(.30,.88,rawMask);
  float face=clamp(texture(faceMask,uv).r,0.0,1.0);
  float y=lum(base);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
@@ -70,18 +72,25 @@ void main(){
  vec3 result=base;
  float backgroundFalloff=bg*.38*(1.0-person);
  result*=1.0-backgroundFalloff;
+ // A very small shared-light spill on nearby background pixels softens the pasted-on look.
+ float nearMask=max(max(texture(personMask,uv+texel*vec2(2.0,0.0)).r,
+                        texture(personMask,uv-texel*vec2(2.0,0.0)).r),
+                    max(texture(personMask,uv+texel*vec2(0.0,2.0)).r,
+                        texture(personMask,uv-texel*vec2(0.0,2.0)).r));
+ float edgeSpill=max(nearMask-rawMask,0.0)*(1.0-person);
+ result+=base*edgeSpill*fs*.018*vec3(.995,1.0,1.012);
  float shadow=1.0-smoothstep(.08,.43,y);
- float shadowLift=fs*.13*shadow*person;
+ float shadowLift=fs*.13*shadow*personCore;
  result*=1.0+shadowLift;
  float midtone=1.0-smoothstep(.32,.78,y);
- float beam=fs*(.035+.20*hotspot)*midtone*person;
+ float beam=fs*(.035+.20*hotspot)*midtone*personCore;
  result+=base*beam*vec3(.995,1.0,1.012);
- float contrast=person*fs*.075;
+ float contrast=personCore*fs*.050;
  result=(result-vec3(.42))*(1.0+contrast)+vec3(.42);
- float hi=smoothstep(.58,.88,y)*person;
+ float hi=smoothstep(.58,.88,y)*personCore;
  float bloom=hi*glossStrength*.030*fs*(.35+.65*hotspot);
  result+=vec3(bloom)*vec3(.995,1.0,1.012);
- float aura=exp(-d*d*1.25)*midtone*person;
+ float aura=exp(-d*d*1.25)*midtone*personCore;
  result+=base*vec3(.010,.011,.013)*fs*aura;
 
  // Face-only gentle specular lift: concentrated on existing bright planes, preserving shadows.
