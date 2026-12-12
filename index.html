@@ -44,7 +44,7 @@ main{max-width:920px;margin:auto;padding:16px;display:grid;gap:14px}.panel{backg
 </main>
 <script type="module">
 const $=id=>document.getElementById(id),canvas=$('view'),fallback=$('fallbackPreview'),gl=canvas.getContext('webgl2',{alpha:false,preserveDrawingBuffer:true});
-let image=null,sourceURL=null,processed=false,worker=null,job=0,program=null,texImage=null,texDepth=null,texPerson=null;
+let image=null,sourceURL=null,processed=false,worker=null,job=0,program=null,texImage=null,texDepth=null,texPerson=null,texFace=null,faceWorker=null;
 function say(s){$('status').textContent=s}
 function showFallback(){canvas.hidden=true;fallback.hidden=false;}
 function showCanvas(){fallback.hidden=true;canvas.hidden=false;}
@@ -53,48 +53,63 @@ const vs=`#version 300 es
 in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const fs=`#version 300 es
 precision highp float;in vec2 uv;out vec4 outColor;
-uniform sampler2D photo;uniform sampler2D depthMap;uniform sampler2D personMask;uniform vec2 texel;uniform float depthFlip;uniform int originalMode;uniform float flashStrength;uniform float glossStrength;uniform float backgroundStrength;
+uniform sampler2D photo;uniform sampler2D depthMap;uniform sampler2D personMask;uniform sampler2D faceMask;uniform vec2 texel;uniform float depthFlip;uniform int originalMode;uniform float flashStrength;uniform float glossStrength;uniform float backgroundStrength;
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 void main(){
  vec3 base=texture(photo,uv).rgb;
  if(originalMode==1){outColor=vec4(base,1.);return;}
  float rawMask=clamp(texture(personMask,uv).r,0.0,1.0);
  float person=smoothstep(.08,.90,rawMask);
+ float face=clamp(texture(faceMask,uv).r,0.0,1.0);
  float y=lum(base);
  float d=length((uv-vec2(.5,.47))*vec2(.92,1.04));
  float hotspot=exp(-d*d*3.0);
  float fs=flashStrength;
  float bg=backgroundStrength;
  vec3 result=base;
- // Darken ambient surroundings gently while preserving a natural matte transition.
  float backgroundFalloff=bg*.38*(1.0-person);
  result*=1.0-backgroundFalloff;
- // Lift only deep shadows gently, without flattening facial shading.
  float shadow=1.0-smoothstep(.08,.43,y);
  float shadowLift=fs*.13*shadow*person;
  result*=1.0+shadowLift;
- // A subtly cool-neutral frontal flash, applied only to the localized light contribution.
  float midtone=1.0-smoothstep(.32,.78,y);
  float beam=fs*(.035+.20*hotspot)*midtone*person;
  result+=base*beam*vec3(.995,1.0,1.012);
- // Restore crisp tonal separation so the image does not look veiled or washed out.
  float contrast=person*fs*.075;
  result=(result-vec3(.42))*(1.0+contrast)+vec3(.42);
- // Bloom only existing lit details, not the whole frame.
  float hi=smoothstep(.58,.88,y)*person;
  float bloom=hi*glossStrength*.030*fs*(.35+.65*hotspot);
  result+=vec3(bloom)*vec3(.995,1.0,1.012);
- // A subtle localized aura adds luminous presence while retaining texture.
  float aura=exp(-d*d*1.25)*midtone*person;
  result+=base*vec3(.010,.011,.013)*fs*aura;
+
+ // Face-only gentle specular lift: concentrated on existing bright planes, preserving shadows.
+ float faceHi=smoothstep(.28,.72,y)*face;
+ float faceLight=faceHi*glossStrength*.050*fs;
+ result+=base*faceLight*vec3(1.0,1.004,1.012);
+
+ // Subtle chroma equalization toward the local face average; luminance and fine texture stay intact.
+ vec3 avg=(texture(photo,uv+texel*vec2(2.0,0.0)).rgb+
+           texture(photo,uv+texel*vec2(-2.0,0.0)).rgb+
+           texture(photo,uv+texel*vec2(0.0,2.0)).rgb+
+           texture(photo,uv+texel*vec2(0.0,-2.0)).rgb+
+           texture(photo,uv+texel*vec2(1.4,1.4)).rgb+
+           texture(photo,uv+texel*vec2(-1.4,1.4)).rgb+
+           texture(photo,uv+texel*vec2(1.4,-1.4)).rgb+
+           texture(photo,uv+texel*vec2(-1.4,-1.4)).rgb)*.125;
+ float avgY=lum(avg);
+ vec3 chroma=base-vec3(y);
+ vec3 avgChroma=avg-vec3(avgY);
+ result=mix(result,result-chroma*.10+avgChroma*.10,face*.42);
+
  float peak=max(max(result.r,result.g),result.b);
  float over=max(peak-.96,0.0);
  result/=1.0+over*.8;
  outColor=vec4(clamp(result,0.0,1.0),1.0);
 }`;function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
-function initGL(){if(!gl)return;program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);texImage=gl.createTexture();texDepth=gl.createTexture();texPerson=gl.createTexture();[0,1,2].forEach(i=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,i===0?texImage:(i===1?texDepth:texPerson));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)});gl.uniform1i(gl.getUniformLocation(program,'photo'),0);gl.uniform1i(gl.getUniformLocation(program,'depthMap'),1);gl.uniform1i(gl.getUniformLocation(program,'personMask'),2)}
+function initGL(){if(!gl)return;program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);texImage=gl.createTexture();texDepth=gl.createTexture();texPerson=gl.createTexture();texFace=gl.createTexture();[0,1,2,3].forEach(i=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,i===0?texImage:(i===1?texDepth:(i===2?texPerson:texFace)));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)});gl.uniform1i(gl.getUniformLocation(program,'photo'),0);gl.uniform1i(gl.getUniformLocation(program,'depthMap'),1);gl.uniform1i(gl.getUniformLocation(program,'personMask'),2);gl.uniform1i(gl.getUniformLocation(program,'faceMask'),3)}
 try{initGL()}catch(e){say('GPU初期化エラー: '+e.message)}
-function draw(depthData=null,original=false){if(!image)return false;if(!gl||!program||!texImage||!texDepth||!texPerson){showFallback();return false;}try{showCanvas();gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(program);gl.uniform2f(gl.getUniformLocation(program,'texel'),1/canvas.width,1/canvas.height);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texImage);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texDepth);if(depthData){const flipped=new Uint8Array(depthData.data.length);for(let y=0;y<depthData.height;y++){const a=y*depthData.width;flipped.set(depthData.data.subarray(a,a+depthData.width),(depthData.height-1-y)*depthData.width)}gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,depthData.width,depthData.height,0,gl.RED,gl.UNSIGNED_BYTE,flipped);gl.uniform1f(gl.getUniformLocation(program,'depthFlip'),depthData.flip?1:0);gl.uniform2f(gl.getUniformLocation(program,'texel'),1/depthData.width,1/depthData.height)}else{const z=new Uint8Array([128]);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,z)}gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texPerson);const pm=window.personMask;if(pm){const flipMask=new Uint8Array(pm.data.length);for(let y=0;y<pm.height;y++){const a=y*pm.width;flipMask.set(pm.data.subarray(a,a+pm.width),(pm.height-1-y)*pm.width)}gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,pm.width,pm.height,0,gl.RED,gl.UNSIGNED_BYTE,flipMask)}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([255]))}gl.uniform1i(gl.getUniformLocation(program,'originalMode'),original?1:0);gl.uniform1f(gl.getUniformLocation(program,'flashStrength'),Number($('flash').value)/100);gl.uniform1f(gl.getUniformLocation(program,'glossStrength'),Number($('gloss').value)/100);gl.uniform1f(gl.getUniformLocation(program,'backgroundStrength'),Number($('background').value)/100);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);const err=gl.getError();if(err!==gl.NO_ERROR)throw Error('WebGL描画エラー: '+err);return true}catch(err){showFallback();say('写真は読み込めましたが、プレビュー描画に失敗しました。ページを再読み込みして再試行してください。詳細: '+err.message);return false}}
+function draw(depthData=null,original=false){if(!image)return false;if(!gl||!program||!texImage||!texDepth||!texPerson){showFallback();return false;}try{showCanvas();gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(program);gl.uniform2f(gl.getUniformLocation(program,'texel'),1/canvas.width,1/canvas.height);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texImage);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texDepth);if(depthData){const flipped=new Uint8Array(depthData.data.length);for(let y=0;y<depthData.height;y++){const a=y*depthData.width;flipped.set(depthData.data.subarray(a,a+depthData.width),(depthData.height-1-y)*depthData.width)}gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,depthData.width,depthData.height,0,gl.RED,gl.UNSIGNED_BYTE,flipped);gl.uniform1f(gl.getUniformLocation(program,'depthFlip'),depthData.flip?1:0);gl.uniform2f(gl.getUniformLocation(program,'texel'),1/depthData.width,1/depthData.height)}else{const z=new Uint8Array([128]);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,z)}gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texPerson);const pm=window.personMask;if(pm){const flipMask=new Uint8Array(pm.data.length);for(let y=0;y<pm.height;y++){const a=y*pm.width;flipMask.set(pm.data.subarray(a,a+pm.width),(pm.height-1-y)*pm.width)}gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,pm.width,pm.height,0,gl.RED,gl.UNSIGNED_BYTE,flipMask)}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([255]))}const fm=window.faceMask;if(fm){const flipFace=new Uint8Array(fm.data.length);for(let y=0;y<fm.height;y++){const a=y*fm.width;flipFace.set(fm.data.subarray(a,a+fm.width),(fm.height-1-y)*fm.width)}gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texFace);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,fm.width,fm.height,0,gl.RED,gl.UNSIGNED_BYTE,flipFace)}else{gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texFace);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([0]))}gl.uniform1i(gl.getUniformLocation(program,'originalMode'),original?1:0);gl.uniform1f(gl.getUniformLocation(program,'flashStrength'),Number($('flash').value)/100);gl.uniform1f(gl.getUniformLocation(program,'glossStrength'),Number($('gloss').value)/100);gl.uniform1f(gl.getUniformLocation(program,'backgroundStrength'),Number($('background').value)/100);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);const err=gl.getError();if(err!==gl.NO_ERROR)throw Error('WebGL描画エラー: '+err);return true}catch(err){showFallback();say('写真は読み込めましたが、プレビュー描画に失敗しました。ページを再読み込みして再試行してください。詳細: '+err.message);return false}}
  $('file').addEventListener('change',e=>{
   const f=e.target.files?.[0];if(!f)return;
   if(f.type&&!f.type.startsWith('image/')){say('画像ファイルを選択してください。');return}
@@ -118,7 +133,7 @@ function draw(depthData=null,original=false){if(!image)return false;if(!gl||!pro
     $('size').textContent=im.naturalWidth+' × '+im.naturalHeight;
     const rendered=draw(null,true);
     $('run').disabled=false;$('toggle').disabled=true;$('save').disabled=true;
-    processed=false;window.currentDepth=null;window.personMask=null;
+    processed=false;window.currentDepth=null;window.personMask=null;window.faceMask=null;
     say(rendered?'写真を読み込みました。人物マスク付きフラッシュ加工を押してください。':'写真は読み込めましたが、描画機能が停止しています。ページを再読み込みしてください。');
    }catch(err){
     if(sourceURL)URL.revokeObjectURL(sourceURL);sourceURL=null;
@@ -130,8 +145,9 @@ function draw(depthData=null,original=false){if(!image)return false;if(!gl||!pro
   im.src=url;
  });
 
+function getFaceWorker(){if(faceWorker)return faceWorker;faceWorker=new Worker('./face-worker.js',{type:'module'});faceWorker.onmessage=e=>{const m=e.data;if(m.type==='faceMask'){if(m.id!==job)return;window.faceMask={width:m.width,height:m.height,data:m.data};if(processed)draw(null,false);say('顔の範囲を検出しました。顔のハイライトと肌色を控えめに整えています。');}else if(m.type==='faceNone'&&m.id===job){window.faceMask=null;if(processed)draw(null,false);say('顔を検出できなかったため、顔専用補正は適用せず通常加工を続けます。');}else if(m.type==='faceError'&&m.id===job){window.faceMask=null;if(processed)draw(null,false);say('顔検出を利用できなかったため、顔専用補正なしで加工しました。');}};faceWorker.onerror=()=>{window.faceMask=null;if(processed)draw(null,false);};return faceWorker}
 function getPersonWorker(){if(worker)return worker;worker=new Worker('./person-worker.js',{type:'module'});worker.onmessage=e=>{const m=e.data;if(m.type==='ready'){say('AIモデルを読み込みました。人物マスクを作成しています…');return;}if(m.type==='progress'){say('人物マスクを読み込み中… '+(m.total?Math.round(m.loaded/m.total*100)+'%':''));return;}if(m.type==='mask'){if(m.id!==job)return;window.personMask={width:m.width,height:m.height,data:m.data};draw(null,false);processed=true;$('progress').style.width='100%';$('run').disabled=false;$('toggle').disabled=false;$('save').disabled=false;say('人物マスクを作成しました。人物の影を補正し、背景を暗くしています。');return;}if(m.type==='error'&&m.id===job){window.personMask=null;draw(null,false);processed=true;$('progress').style.width='100%';$('run').disabled=false;$('toggle').disabled=false;$('save').disabled=false;say('人物の自動判定に失敗したため、通常のフラッシュ加工で表示しています。');}};worker.onerror=e=>{window.personMask=null;draw(null,false);processed=true;$('run').disabled=false;$('toggle').disabled=false;$('save').disabled=false;say('AI処理が停止しました。通常加工に切り替えました。詳細: '+(e.message||'Worker読み込みエラー'));};return worker}
-$('run').addEventListener('click',()=>{if(!image)return;$('run').disabled=true;$('toggle').disabled=true;$('save').disabled=true;$('progress').style.width='8%';say('人物の輪郭をAIで判定しています… 初回はモデルの読み込みに時間がかかります。');try{const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(image,0,0);const rgba=cx.getImageData(0,0,c.width,c.height).data;const copy=new Uint8ClampedArray(rgba);job++;getPersonWorker().postMessage({type:'segment',id:job,width:c.width,height:c.height,rgba:copy},[copy.buffer]);}catch(err){$('run').disabled=false;say('AI処理を開始できませんでした: '+(err.message||err));}});function refreshControls(){ $('flashValue').textContent=$('flash').value+'%';$('glossValue').textContent=$('gloss').value+'%';$('backgroundValue').textContent=$('background').value+'%';if(processed)draw(window.currentDepth,false); }
+$('run').addEventListener('click',()=>{if(!image)return;$('run').disabled=true;$('toggle').disabled=true;$('save').disabled=true;$('progress').style.width='8%';say('人物の輪郭をAIで判定しています… 初回はモデルの読み込みに時間がかかります。');try{const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(image,0,0);const rgba=cx.getImageData(0,0,c.width,c.height).data;const copy=new Uint8ClampedArray(rgba);job++;window.faceMask=null;getPersonWorker().postMessage({type:'segment',id:job,width:c.width,height:c.height,rgba:copy},[copy.buffer]);createImageBitmap(image).then(bitmap=>getFaceWorker().postMessage({type:'detectFace',id:job,width:image.width,height:image.height,bitmap},[bitmap])).catch(()=>{window.faceMask=null;});}catch(err){$('run').disabled=false;say('AI処理を開始できませんでした: '+(err.message||err));}});function refreshControls(){ $('flashValue').textContent=$('flash').value+'%';$('glossValue').textContent=$('gloss').value+'%';$('backgroundValue').textContent=$('background').value+'%';if(processed)draw(window.currentDepth,false); }
 $('flash').addEventListener('input',refreshControls);$('gloss').addEventListener('input',refreshControls);$('background').addEventListener('input',refreshControls);refreshControls();
 $('toggle').addEventListener('click',()=>{if(!image)return;const orig=$('toggle').dataset.orig!=='1';$('toggle').dataset.orig=orig?'1':'0';draw(window.currentDepth,orig);$('toggle').textContent=orig?'加工後を見る':'加工前を見る'});
 $('save').addEventListener('click',()=>{canvas.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='flash-studio-local-relight.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)},'image/jpeg',.98)});
